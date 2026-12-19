@@ -17,6 +17,7 @@ const bridge: AndroidBridge = {
   diagnostic: call("diagnostic"),
   stop: call("stop"),
   packages: call("packages"),
+  packageLabels: call("packageLabels"),
   debloat: call("debloat"),
   animations: call("animations"),
   setAnimations: call("setAnimations"),

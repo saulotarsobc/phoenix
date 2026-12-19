@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { DeviceInfo, Diagnostic, Snapshot } from "../../shared/android";
 import {
@@ -13,6 +15,11 @@ const exec = promisify(execFile);
 const serialPattern = /^[\w.:[\]%-]{1,250}$/;
 const galaxy = /^(SM-G990[A-Z0-9]*)$/i;
 const separator = "__PHOENIX_SECTION__";
+const labelCommand = [
+  "file=$(mktemp /data/local/tmp/phoenix-XXXXXXXX) || exit 1",
+  `trap 'rm -f "$file"' EXIT`,
+  'base64 -d > "$file" && chmod 400 "$file" && CLASSPATH="$file" app_process / PackageLabels',
+].join("; ");
 
 export function validateSerial(serial: unknown): asserts serial is string {
   if (
@@ -27,17 +34,27 @@ export function validateSerial(serial: unknown): asserts serial is string {
 export class Adb {
   private readonly identities = new Map<string, Promise<DeviceInfo>>();
   private readonly sampling = new Map<string, Promise<Snapshot>>();
+  private readonly labels = new Map<
+    string,
+    { expires: number; request: Promise<Map<string, string>> }
+  >();
 
   constructor(private readonly binary: string) {}
 
-  private async run(args: string[]) {
+  private async run(args: string[], input?: string) {
     try {
-      const { stdout } = await exec(this.binary, args, {
+      const running = exec(this.binary, args, {
         windowsHide: true,
-        timeout: 12_000,
+        timeout: input ? 30_000 : 12_000,
         maxBuffer: 4 * 1024 * 1024,
         encoding: "utf8",
       });
+      if (input) {
+        const stream = running.child.stdin;
+        stream?.on("error", () => running.child.kill());
+        stream?.end(input);
+      }
+      const { stdout } = await running;
       return stdout.replace(/\r/g, "").trim();
     } catch (cause) {
       const error = cause as NodeJS.ErrnoException & {
@@ -73,13 +90,18 @@ export class Adb {
 
   async devices() {
     const devices = parseDevices(await this.run(["devices", "-l"]));
-    for (const serial of this.identities.keys()) {
+    for (const serial of new Set([
+      ...this.identities.keys(),
+      ...this.labels.keys(),
+    ])) {
       if (
         !devices.some(
           (device) => device.serial === serial && device.state === "device",
         )
-      )
+      ) {
         this.identities.delete(serial);
+        this.labels.delete(serial);
+      }
     }
     return devices;
   }
@@ -94,6 +116,39 @@ export class Adb {
   shell(serial: string, command: string) {
     validateSerial(serial);
     return this.run(["-s", serial, "shell", "-T", command]);
+  }
+
+  packageLabels(serial: string) {
+    validateSerial(serial);
+    const cached = this.labels.get(serial);
+    if (cached && cached.expires > Date.now()) return cached.request;
+    const request = this.readLabels(serial).catch(() => {
+      // Older Android versions may block app_process. Keep the inventory usable.
+      if (this.labels.get(serial)?.request === request)
+        this.labels.delete(serial);
+      return new Map<string, string>();
+    });
+    this.labels.set(serial, { expires: Date.now() + 300_000, request });
+    return request;
+  }
+
+  private async readLabels(serial: string) {
+    const jar = await readFile(
+      join(dirname(this.binary), "labels.jar"),
+      "base64",
+    );
+    const output = await this.run(
+      ["-s", serial, "shell", "-T", labelCommand],
+      jar + "\n",
+    );
+    const json = output.split("\n").find((line) => line.startsWith("{"));
+    if (!json) throw new Error("O Android não retornou nomes de aplicativos.");
+    const labels = new Map<string, string>();
+    for (const [id, label] of Object.entries(JSON.parse(json))) {
+      if (typeof label === "string" && label.trim() && label !== id)
+        labels.set(id, label.trim());
+    }
+    return labels;
   }
 
   private async sections<T extends string>(

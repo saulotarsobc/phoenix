@@ -87,7 +87,7 @@ export class Operations {
   }
 
   async packages(serial: string): Promise<AndroidPackage[]> {
-    const [system, installed, disabled] = await Promise.all([
+    const [system, installed, disabled, labels] = await Promise.all([
       this.adb
         .shell(serial, "pm list packages -s -u --user 0")
         .then(parsePackages),
@@ -95,13 +95,15 @@ export class Operations {
       this.adb
         .shell(serial, "pm list packages -d --user 0")
         .then(parsePackages),
+      this.adb.packageLabels(serial),
     ]);
     return [...new Set([...system, ...installed])]
       .map((id): AndroidPackage => {
         const info = catalog.get(id);
         return {
           id,
-          label: info?.[0] ?? null,
+          label: labels.get(id) ?? info?.[0] ?? null,
+          inCatalog: !!info,
           description: info?.[1] ?? null,
           system: system.has(id),
           state: !installed.has(id)
@@ -156,6 +158,10 @@ export class Operations {
         throw new Error("O pacote já está desativado.");
       const id = `package:${packageId}`;
       if (action !== "uninstall") {
+        const label =
+          (await this.adb.packageLabels(serial)).get(packageId) ??
+          entry?.[0] ??
+          packageId;
         await this.store.update(serial, ({ changes }) => {
           if (!changes.some((change) => change.id === id)) {
             changes.push({
@@ -164,7 +170,7 @@ export class Operations {
               packageId,
               enabled: previous.enabled,
               system,
-              label: entry?.[0] ?? packageId,
+              label,
               timestamp: Date.now(),
             });
           }

@@ -10,7 +10,8 @@ import {
   Title,
 } from "@mantine/core";
 import { Cpu, MagnifyingGlass, StopCircle } from "@phosphor-icons/react";
-import { useDeferredValue, useState } from "react";
+import { useCallback, useDeferredValue, useState } from "react";
+import { useResource } from "../hooks/useResource";
 import type { AndroidBridge, Snapshot } from "../../shared/android";
 import { Confirm, Note, type Confirmation } from "../components/Common";
 import { percent, processName } from "../format";
@@ -29,6 +30,11 @@ export function Processes({
   refresh: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const readLabels = useCallback(
+    () => adb.packageLabels(serial),
+    [adb, serial],
+  );
+  const { data: labels } = useResource(readLabels);
   const [filter, setFilter] = useState("apps");
   const [page, setPage] = useState(1);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -39,7 +45,7 @@ export function Processes({
       (row) =>
         (filter === "all" ||
           (filter === "apps" ? /^u\d+_a/.test(row.user) : row.canStop)) &&
-        `${row.name} ${row.pid} ${processName(row.name, row.packageId)}`
+        `${row.name} ${row.pid} ${processName(row.name, row.packageId, labels)}`
           .toLowerCase()
           .includes(search),
     ) ?? [];
@@ -95,7 +101,7 @@ export function Processes({
           {rows
             .slice((selectedPage - 1) * pageSize, selectedPage * pageSize)
             .map((row) => {
-              const label = processName(row.name, row.packageId);
+              const label = processName(row.name, row.packageId, labels);
               const packageId = row.packageId;
               return (
                 <div className="record-row process-row" key={row.pid}>

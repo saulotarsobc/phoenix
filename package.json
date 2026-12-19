@@ -13,7 +13,8 @@
   "main": "dist/backend/main.js",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc && vite build",
+    "build:android": "node scripts/build-android.mjs",
+    "build": "npm run build:android && tsc && vite build",
     "lint": "eslint .",
     "dist": "npm run build && electron-builder --win nsis --publish never",
     "dist:dir": "npm run build && electron-builder --win --dir --publish never",

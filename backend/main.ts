@@ -56,6 +56,8 @@ function registerHandlers(window: BrowserWindow) {
     diagnostic: (serial) => adb.diagnostic(serial),
     stop: (...args) => operations.stop(...args),
     packages: (serial) => operations.packages(serial),
+    packageLabels: async (serial) =>
+      Object.fromEntries(await adb.packageLabels(serial)),
     debloat: (...args) => operations.debloat(...args),
     animations: (serial) => operations.animations(serial),
     setAnimations: (...args) => operations.setAnimations(...args),

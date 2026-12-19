@@ -67,7 +67,12 @@ const appNames: Record<string, string> = {
   system_server: "Servidor do sistema",
 };
 
-export function processName(name: string, packageId?: string | null) {
+export function processName(
+  name: string,
+  packageId?: string | null,
+  labels?: Record<string, string>,
+) {
+  if (packageId && labels?.[packageId]) return labels[packageId];
   return (
     appNames[name] ?? (packageId ? appNames[packageId] : undefined) ?? name
   );

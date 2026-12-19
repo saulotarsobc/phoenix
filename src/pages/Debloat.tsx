@@ -59,7 +59,7 @@ export function Debloat({
     data?.[0].filter(
       (row) =>
         (filter === "all" ||
-          (filter === "catalog" && row.label != null) ||
+          (filter === "catalog" && row.inCatalog) ||
           (filter === "system" && row.system) ||
           (filter === "installed" && !row.system)) &&
         normalizeSearch(
@@ -188,7 +188,7 @@ export function Debloat({
                     )}
                   </div>
                   <Status color={color}>{status}</Status>
-                  {(!row.system || row.label) && (
+                  {(!row.system || row.inCatalog) && (
                     <Group gap="xs" className="row-actions">
                       {row.state === "active" && (
                         <Button

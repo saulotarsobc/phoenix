@@ -66,6 +66,7 @@ export interface AndroidPackage {
   label: string | null;
   description: string | null;
   system: boolean;
+  inCatalog: boolean;
   state: "active" | "disabled" | "removed";
 }
 
@@ -89,6 +90,7 @@ export interface AndroidBridge {
   diagnostic(serial: string): Promise<Diagnostic>;
   stop(serial: string, pid: number, packageId: string): Promise<void>;
   packages(serial: string): Promise<AndroidPackage[]>;
+  packageLabels(serial: string): Promise<Record<string, string>>;
   debloat(
     serial: string,
     packageId: string,
