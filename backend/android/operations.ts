@@ -5,6 +5,7 @@ import {
   type AndroidPackage,
   type AnimationKey,
   type Animations,
+  type DebloatAction,
 } from "../../shared/android";
 import { Adb, validateSerial } from "./adb";
 import { catalog } from "./catalog";
@@ -86,24 +87,23 @@ export class Operations {
   }
 
   async packages(serial: string): Promise<AndroidPackage[]> {
-    const [all, installed, disabled] = await Promise.all([
+    const [system, installed, disabled] = await Promise.all([
       this.adb
         .shell(serial, "pm list packages -s -u --user 0")
         .then(parsePackages),
+      this.adb.shell(serial, "pm list packages --user 0").then(parsePackages),
       this.adb
-        .shell(serial, "pm list packages -s --user 0")
-        .then(parsePackages),
-      this.adb
-        .shell(serial, "pm list packages -s -d --user 0")
+        .shell(serial, "pm list packages -d --user 0")
         .then(parsePackages),
     ]);
-    return [...all]
+    return [...new Set([...system, ...installed])]
       .map((id): AndroidPackage => {
         const info = catalog.get(id);
         return {
           id,
           label: info?.[0] ?? null,
           description: info?.[1] ?? null,
+          system: system.has(id),
           state: !installed.has(id)
             ? "removed"
             : disabled.has(id)
@@ -130,51 +130,73 @@ export class Operations {
     return { installed: line[1] === "true", enabled: Number(line[2]) };
   }
 
-  async debloat(
-    serial: string,
-    packageId: string,
-    action: "disable" | "remove",
-  ) {
+  async debloat(serial: string, packageId: string, action: DebloatAction) {
     assertPackage(packageId);
     const entry = catalog.get(packageId);
-    if (!entry || (action !== "disable" && action !== "remove"))
-      throw new Error("Ação indisponível para este pacote.");
+    if (action !== "disable" && action !== "remove" && action !== "uninstall")
+      throw new Error("Ação inválida.");
     return this.serialize(async () => {
       await this.requireOwner(serial);
-      const installed = parsePackages(
-        await this.adb.shell(serial, "pm list packages -s --user 0"),
-      );
-      if (!installed.has(packageId))
+      const system = await this.hasPackage(serial, packageId, "-s -u ");
+      if (system && !entry)
         throw new Error(
-          "O pacote não está instalado como app de sistema para o usuário principal.",
+          "Este pacote de sistema está fora do catálogo de Debloat.",
+        );
+      if (
+        (action === "remove" && !system) ||
+        (action === "uninstall" && system)
+      )
+        throw new Error(
+          "O tipo de instalação do app mudou. Atualize a lista e tente novamente.",
         );
       const previous = await this.packageState(serial, packageId);
+      if (!previous.installed)
+        throw new Error("O app não está instalado para o usuário principal.");
       if (action === "disable" && previous.enabled >= 2)
         throw new Error("O pacote já está desativado.");
       const id = `package:${packageId}`;
-      await this.store.update(serial, ({ changes }) => {
-        if (!changes.some((change) => change.id === id)) {
-          changes.push({
-            kind: "package",
-            id,
-            packageId,
-            enabled: previous.enabled,
-            label: entry[0],
-            timestamp: Date.now(),
-          });
-        }
-      });
+      if (action !== "uninstall") {
+        await this.store.update(serial, ({ changes }) => {
+          if (!changes.some((change) => change.id === id)) {
+            changes.push({
+              kind: "package",
+              id,
+              packageId,
+              enabled: previous.enabled,
+              system,
+              label: entry?.[0] ?? packageId,
+              timestamp: Date.now(),
+            });
+          }
+        });
+      }
       const command =
         action === "disable" ? "pm disable-user" : "pm uninstall -k";
       const result = await this.adb.shell(
         serial,
         `${command} --user 0 ${packageId}`,
       );
-      const state = await this.packageState(serial, packageId);
-      if (action === "disable" ? state.enabled !== 3 : state.installed) {
+      const failed =
+        action === "disable"
+          ? (await this.packageState(serial, packageId)).enabled !== 3
+          : await this.hasPackage(serial, packageId);
+      if (failed) {
         throw new Error(result || "O Android recusou a alteração do pacote.");
       }
+      if (action === "uninstall") {
+        await this.store.update(serial, (data) => {
+          data.changes = data.changes.filter((change) => change.id !== id);
+        });
+      }
     });
+  }
+
+  private async hasPackage(serial: string, packageId: string, filter = "") {
+    const packages = await this.adb.shell(
+      serial,
+      `pm list packages ${filter}--user 0 ${packageId}`,
+    );
+    return parsePackages(packages).has(packageId);
   }
 
   private async getAnimation(serial: string, key: AnimationKey) {
@@ -281,8 +303,14 @@ export class Operations {
       } else {
         assertPackage(change.packageId);
         const command = stateCommands[change.enabled];
-        if (!command || !catalog.has(change.packageId))
+        const system = change.system ?? true;
+        if (!command || (system && !catalog.has(change.packageId)))
           throw new Error("O pacote salvo é inválido.");
+        if (
+          !system &&
+          !(await this.hasPackage(serial, change.packageId, "-3 "))
+        )
+          throw new Error("Reinstale o app para restaurar o estado salvo.");
         const state = await this.packageState(serial, change.packageId);
         if (!state.installed)
           await this.adb.shell(

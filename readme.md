@@ -27,7 +27,7 @@ O instalador NSIS é gravado em `out/`. `npm run dist:dir` gera a versão descom
 - **Diagnóstico** verifica pressão de memória, espaço, carga, saúde da bateria e estado térmico reportado pelo Android.
 - **Processos** mostra a atividade do sistema e permite encerrar apps instalados pelo usuário ativo.
 - **Otimizações** ajusta as três escalas de animação do Android. Os perfis agrupam essas escalas.
-- **Debloat** inventaria os pacotes de sistema do usuário principal. O catálogo permite desativar ou remover individualmente apps opcionais conhecidos. A remoção usa `pm uninstall -k --user 0` para solicitar a preservação dos dados e deixar o APK de sistema disponível para reinstalação.
+- **Debloat** inventaria apps instalados e pacotes do sistema do usuário principal, inclusive apps fechados. Apps instalados pelo usuário podem ser desativados ou desinstalados. Os pacotes do sistema têm ações quando pertencem ao catálogo. A desinstalação usa `pm uninstall -k --user 0` para solicitar a preservação dos dados. Para voltar a usar um app instalado pelo usuário após desinstalá-lo, reinstale-o pela fonte original.
 - **Histórico** salva medições locais por aparelho e compara duas capturas. Cada medição é uma amostra instantânea.
 - **Configurações** seleciona o dispositivo, controla a frequência de coleta e restaura os estados salvos antes de alterações feitas pelo Phoenix.
 

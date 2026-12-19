@@ -27,6 +27,10 @@ export const catalog: ReadonlyMap<string, [string, string]> = new Map([
     ["Samsung Members", "Comunidade e suporte da Samsung."],
   ],
   [
+    "com.sec.android.app.shealth",
+    ["Samsung Health", "Aplicativo de saúde e atividades da Samsung."],
+  ],
+  [
     "com.samsung.sree",
     ["Samsung Global Goals", "Conteúdo e campanhas dos Objetivos Globais."],
   ],

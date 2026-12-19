@@ -11,7 +11,11 @@ import {
 } from "@mantine/core";
 import { ArchiveIcon, MagnifyingGlass } from "@phosphor-icons/react";
 import { useCallback, useDeferredValue, useState } from "react";
-import type { AndroidBridge, AndroidPackage } from "../../shared/android";
+import type {
+  AndroidBridge,
+  AndroidPackage,
+  DebloatAction,
+} from "../../shared/android";
 import {
   Confirm,
   Failure,
@@ -20,6 +24,7 @@ import {
   type Confirmation,
 } from "../components/Common";
 import { useResource } from "../hooks/useResource";
+import { processName } from "../format";
 
 const pageSize = 30;
 const statuses = {
@@ -45,7 +50,7 @@ export function Debloat({
   );
   const { data, error, reload } = useResource(load);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("catalog");
+  const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [message, setMessage] = useState<string>();
@@ -53,30 +58,39 @@ export function Debloat({
   const rows =
     data?.[0].filter(
       (row) =>
-        (filter === "all" || row.label) &&
-        normalizeSearch(`${row.id} ${row.label ?? ""}`).includes(search),
+        (filter === "all" ||
+          (filter === "catalog" && row.label != null) ||
+          (filter === "system" && row.system) ||
+          (filter === "installed" && !row.system)) &&
+        normalizeSearch(
+          `${row.id} ${row.label ?? processName(row.id)}`,
+        ).includes(search),
     ) ?? [];
   const restoreIds = new Set(data?.[1].map((entry) => entry.id));
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const selectedPage = Math.min(page, totalPages);
 
-  function change(
-    row: AndroidPackage,
-    action: "disable" | "remove" | "restore",
-  ) {
-    const label = row.label ?? row.id;
-    const verb =
-      action === "disable"
-        ? "Desativar"
-        : action === "remove"
-          ? "Remover"
-          : "Restaurar";
-    const description =
-      action === "disable"
-        ? `${row.id} será desativado para o usuário principal.`
-        : action === "remove"
-          ? `${row.id} será removido do usuário principal. O ADB solicitará a preservação dos dados do app.`
-          : `${row.id} voltará ao estado salvo antes da primeira alteração no Phoenix.`;
+  function change(row: AndroidPackage, action: DebloatAction | "restore") {
+    const label = row.label ?? processName(row.id);
+    const descriptions = {
+      disable: [
+        "Desativar",
+        `${row.id} será desativado para o usuário principal.`,
+      ],
+      remove: [
+        "Remover",
+        `${row.id} será removido do usuário principal. O ADB solicitará a preservação dos dados do app.`,
+      ],
+      uninstall: [
+        "Desinstalar",
+        `${row.id} será desinstalado do usuário principal. O ADB solicitará a preservação dos dados. Para usar o app novamente, reinstale-o pela fonte original.`,
+      ],
+      restore: [
+        "Restaurar",
+        `${row.id} voltará ao estado salvo antes da primeira alteração no Phoenix.`,
+      ],
+    };
+    const [verb, description] = descriptions[action];
     setConfirmation({
       title: `${verb} ${label}`,
       description,
@@ -119,14 +133,17 @@ export function Debloat({
             setPage(1);
           }}
           data={[
+            { value: "all", label: "Todos os apps" },
             { value: "catalog", label: "Apps opcionais" },
-            { value: "all", label: "Pacotes do sistema" },
+            { value: "system", label: "Pacotes do sistema" },
+            { value: "installed", label: "Apps instalados" },
           ]}
         />
       </Group>
       <Note>
-        Os botões de desativar e remover aparecem nos apps opcionais do
-        catálogo. O Phoenix salva o estado anterior de cada pacote alterado.
+        Apps instalados aparecem mesmo fechados. O Phoenix salva o estado
+        anterior ao desativar um app ou remover um pacote do sistema pelo
+        catálogo.
       </Note>
       {error && (
         <Failure>
@@ -143,7 +160,7 @@ export function Debloat({
       )}
       <Paper className="panel" p="lg">
         <Group justify="space-between" gap="xs" mb="sm">
-          <Title order={3}>Pacotes do sistema</Title>
+          <Title order={3}>Apps e pacotes</Title>
           <Text size="sm" className="muted">
             {rows.length} encontrados
           </Text>
@@ -153,12 +170,13 @@ export function Debloat({
             .slice((selectedPage - 1) * pageSize, selectedPage * pageSize)
             .map((row) => {
               const [status, color] = statuses[row.state];
+              const label = row.label ?? processName(row.id);
               return (
                 <div className="record-row package-row" key={row.id}>
                   <ArchiveIcon size={22} className="row-icon" aria-hidden />
                   <div className="record-copy">
-                    <Text fw={650}>{row.label ?? row.id}</Text>
-                    {row.label && (
+                    <Text fw={650}>{label}</Text>
+                    {label !== row.id && (
                       <Text size="xs" className="muted">
                         {row.id}
                       </Text>
@@ -170,7 +188,7 @@ export function Debloat({
                     )}
                   </div>
                   <Status color={color}>{status}</Status>
-                  {row.label && (
+                  {(!row.system || row.label) && (
                     <Group gap="xs" className="row-actions">
                       {row.state === "active" && (
                         <Button
@@ -186,9 +204,11 @@ export function Debloat({
                           variant="default"
                           size="xs"
                           c="red"
-                          onClick={() => change(row, "remove")}
+                          onClick={() =>
+                            change(row, row.system ? "remove" : "uninstall")
+                          }
                         >
-                          Remover
+                          {row.system ? "Remover" : "Desinstalar"}
                         </Button>
                       )}
                       {restoreIds.has(`package:${row.id}`) && (

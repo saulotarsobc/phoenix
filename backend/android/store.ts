@@ -5,7 +5,7 @@ import type { AnimationKey, Capture, RestoreEntry } from "../../shared/android";
 export type Change = RestoreEntry &
   (
     | { kind: "animation"; key: AnimationKey; previous: number | null }
-    | { kind: "package"; packageId: string; enabled: number }
+    | { kind: "package"; packageId: string; enabled: number; system?: boolean }
   );
 
 interface DeviceData {

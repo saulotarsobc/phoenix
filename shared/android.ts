@@ -65,8 +65,11 @@ export interface AndroidPackage {
   id: string;
   label: string | null;
   description: string | null;
+  system: boolean;
   state: "active" | "disabled" | "removed";
 }
+
+export type DebloatAction = "disable" | "remove" | "uninstall";
 
 export interface RestoreEntry {
   id: string;
@@ -89,7 +92,7 @@ export interface AndroidBridge {
   debloat(
     serial: string,
     packageId: string,
-    action: "disable" | "remove",
+    action: DebloatAction,
   ): Promise<void>;
   animations(serial: string): Promise<Animations>;
   setAnimations(serial: string, values: Partial<Animations>): Promise<void>;

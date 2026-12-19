@@ -129,7 +129,7 @@ export function Processes({
                         })
                       }
                     >
-                      Encerrar
+                      Encerrar app
                     </Button>
                   )}
                 </div>
