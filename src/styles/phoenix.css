@@ -528,10 +528,12 @@ a {
     );
   }
   .package-row {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
   }
   .package-row .row-actions {
-    margin-left: 35px;
+    grid-column: 2 / -1;
   }
 }
 
@@ -625,9 +627,6 @@ a {
   }
   .process-cpu {
     min-width: 42px;
-  }
-  .package-row .row-actions {
-    margin-left: 29px;
   }
 }
 .metric-heading {

@@ -3,7 +3,7 @@
   "displayName": "Phoenix",
   "description": "Gerenciador e painel de diagnóstico Android via ADB para Windows.",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "author": {
     "name": "Saulo Costa",

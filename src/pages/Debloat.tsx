@@ -28,6 +28,10 @@ const statuses = {
   removed: ["Removido", "gray"],
 } as const;
 
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
 export function Debloat({
   adb,
   serial,
@@ -45,12 +49,12 @@ export function Debloat({
   const [page, setPage] = useState(1);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [message, setMessage] = useState<string>();
-  const search = useDeferredValue(query.toLowerCase().trim());
+  const search = useDeferredValue(normalizeSearch(query));
   const rows =
     data?.[0].filter(
       (row) =>
         (filter === "all" || row.label) &&
-        `${row.id} ${row.label ?? ""}`.toLowerCase().includes(search),
+        normalizeSearch(`${row.id} ${row.label ?? ""}`).includes(search),
     ) ?? [];
   const restoreIds = new Set(data?.[1].map((entry) => entry.id));
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -121,8 +125,8 @@ export function Debloat({
         />
       </Group>
       <Note>
-        O catálogo permite desativar ou remover apps opcionais do usuário
-        principal. O Phoenix salva o estado anterior de cada pacote alterado.
+        Os botões de desativar e remover aparecem nos apps opcionais do
+        catálogo. O Phoenix salva o estado anterior de cada pacote alterado.
       </Note>
       {error && (
         <Failure>

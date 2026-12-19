@@ -1,5 +1,20 @@
 export const catalog: ReadonlyMap<string, [string, string]> = new Map([
   [
+    "com.samsung.android.bixby.agent",
+    ["Bixby", "Assistente de voz da Samsung."],
+  ],
+  [
+    "com.samsung.android.bixby.wakeup",
+    ["Ativação por voz", "Detecta o comando de voz que inicia o Bixby."],
+  ],
+  [
+    "com.samsung.android.bixbyvision.framework",
+    [
+      "BixbyVision Framework",
+      "Componente de análise de imagens do Bixby Vision.",
+    ],
+  ],
+  [
     "com.samsung.android.app.spage",
     ["Samsung Free", "Feed de notícias e conteúdo da tela inicial."],
   ],
