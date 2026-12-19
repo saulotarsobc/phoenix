@@ -1,4 +1,11 @@
-import { Group, MantineProvider, NavLink, Text, Title } from "@mantine/core";
+import {
+  Group,
+  MantineProvider,
+  NavLink,
+  ScrollArea,
+  Text,
+  Title,
+} from "@mantine/core";
 import {
   BroomIcon,
   ClockCounterClockwiseIcon,
@@ -134,78 +141,87 @@ function Workspace() {
               <Failure>{monitor.error}</Failure>
             </div>
           )}
-          <Routes>
-            <Route path="/" element={<Overview monitor={monitor} />} />
-            <Route
-              path="/diagnostico"
-              element={
-                bridge && serial ? (
-                  <Diagnostics key={serial} adb={bridge} serial={serial} />
-                ) : (
-                  empty
-                )
-              }
-            />
-            <Route
-              path="/processos"
-              element={
-                bridge && serial ? (
-                  <Processes
-                    key={serial}
-                    adb={bridge}
-                    serial={serial}
-                    snapshot={monitor.snapshot}
-                    refresh={monitor.refresh}
-                  />
-                ) : (
-                  empty
-                )
-              }
-            />
-            <Route
-              path="/otimizacoes"
-              element={
-                bridge && serial ? (
-                  <Optimizations key={serial} adb={bridge} serial={serial} />
-                ) : (
-                  empty
-                )
-              }
-            />
-            <Route
-              path="/debloat"
-              element={
-                bridge && serial ? (
-                  <Debloat key={serial} adb={bridge} serial={serial} />
-                ) : (
-                  empty
-                )
-              }
-            />
-            <Route
-              path="/historico"
-              element={
-                bridge && historyDevice ? (
-                  <History
-                    key={historyDevice}
-                    adb={bridge}
-                    serial={historyDevice}
-                    connected={historyDevice === serial}
-                  />
-                ) : (
-                  <Empty
-                    title="Nenhum dispositivo no histórico"
-                    description="Conecte um Android para salvar a primeira captura."
-                  />
-                )
-              }
-            />
-            <Route
-              path="/configuracoes"
-              element={<Settings monitor={monitor} />}
-            />
-            <Route path="*" element={<Navigate replace to="/" />} />
-          </Routes>
+          <ScrollArea
+            className="page-content"
+            key={pathname}
+            scrollbars="y"
+            type="auto"
+            scrollbarSize={8}
+            classNames={{ content: "route-content" }}
+          >
+            <Routes>
+              <Route path="/" element={<Overview monitor={monitor} />} />
+              <Route
+                path="/diagnostico"
+                element={
+                  bridge && serial ? (
+                    <Diagnostics key={serial} adb={bridge} serial={serial} />
+                  ) : (
+                    empty
+                  )
+                }
+              />
+              <Route
+                path="/processos"
+                element={
+                  bridge && serial ? (
+                    <Processes
+                      key={serial}
+                      adb={bridge}
+                      serial={serial}
+                      snapshot={monitor.snapshot}
+                      refresh={monitor.refresh}
+                    />
+                  ) : (
+                    empty
+                  )
+                }
+              />
+              <Route
+                path="/otimizacoes"
+                element={
+                  bridge && serial ? (
+                    <Optimizations key={serial} adb={bridge} serial={serial} />
+                  ) : (
+                    empty
+                  )
+                }
+              />
+              <Route
+                path="/debloat"
+                element={
+                  bridge && serial ? (
+                    <Debloat key={serial} adb={bridge} serial={serial} />
+                  ) : (
+                    empty
+                  )
+                }
+              />
+              <Route
+                path="/historico"
+                element={
+                  bridge && historyDevice ? (
+                    <History
+                      key={historyDevice}
+                      adb={bridge}
+                      serial={historyDevice}
+                      connected={historyDevice === serial}
+                    />
+                  ) : (
+                    <Empty
+                      title="Nenhum dispositivo no histórico"
+                      description="Conecte um Android para salvar a primeira captura."
+                    />
+                  )
+                }
+              />
+              <Route
+                path="/configuracoes"
+                element={<Settings monitor={monitor} />}
+              />
+              <Route path="*" element={<Navigate replace to="/" />} />
+            </Routes>
+          </ScrollArea>
         </main>
       </div>
     </>

@@ -1,13 +1,11 @@
 import {
   Button,
+  CloseButton,
   Group,
-  Pagination,
-  Paper,
   Select,
   Stack,
   Text,
   TextInput,
-  Title,
 } from "@mantine/core";
 import { ArchiveIcon, MagnifyingGlass } from "@phosphor-icons/react";
 import { useCallback, useDeferredValue, useState } from "react";
@@ -25,6 +23,7 @@ import {
 } from "../components/Common";
 import { useResource } from "../hooks/useResource";
 import { processName } from "../format";
+import { RecordPanel } from "../components/RecordPanel";
 
 const pageSize = 30;
 const statuses = {
@@ -110,7 +109,7 @@ export function Debloat({
   }
 
   return (
-    <Stack gap="lg">
+    <Stack gap="sm" className="records-page">
       <Group className="page-toolbar">
         <TextInput
           className="search-field"
@@ -118,6 +117,18 @@ export function Debloat({
           placeholder="Buscar por nome ou pacote"
           leftSection={<MagnifyingGlass size={18} />}
           value={query}
+          rightSection={
+            query && (
+              <CloseButton
+                aria-label="Limpar busca"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setPage(1);
+                }}
+              />
+            )
+          }
           onChange={(event) => {
             setQuery(event.currentTarget.value);
             setPage(1);
@@ -158,76 +169,76 @@ export function Debloat({
           {message}
         </Text>
       )}
-      <Paper className="panel" p="lg">
-        <Group justify="space-between" gap="xs" mb="sm">
-          <Title order={3}>Apps e pacotes</Title>
-          <Text size="sm" className="muted">
-            {rows.length} encontrados
-          </Text>
-        </Group>
-        <div className="record-list">
-          {rows
-            .slice((selectedPage - 1) * pageSize, selectedPage * pageSize)
-            .map((row) => {
-              const [status, color] = statuses[row.state];
-              const label = row.label ?? processName(row.id);
-              return (
-                <div className="record-row package-row" key={row.id}>
-                  <ArchiveIcon size={22} className="row-icon" aria-hidden />
-                  <div className="record-copy">
-                    <Text fw={650}>{label}</Text>
-                    {label !== row.id && (
-                      <Text size="xs" className="muted">
-                        {row.id}
-                      </Text>
-                    )}
-                    {row.description && (
-                      <Text size="sm" mt={4}>
-                        {row.description}
-                      </Text>
-                    )}
-                  </div>
-                  <Status color={color}>{status}</Status>
-                  {(!row.system || row.inCatalog) && (
-                    <Group gap="xs" className="row-actions">
-                      {row.state === "active" && (
-                        <Button
-                          variant="default"
-                          size="xs"
-                          onClick={() => change(row, "disable")}
-                        >
-                          Desativar
-                        </Button>
-                      )}
-                      {row.state !== "removed" && (
-                        <Button
-                          variant="default"
-                          size="xs"
-                          c="red"
-                          onClick={() =>
-                            change(row, row.system ? "remove" : "uninstall")
-                          }
-                        >
-                          {row.system ? "Remover" : "Desinstalar"}
-                        </Button>
-                      )}
-                      {restoreIds.has(`package:${row.id}`) && (
-                        <Button
-                          variant="default"
-                          size="xs"
-                          onClick={() => change(row, "restore")}
-                        >
-                          Restaurar
-                        </Button>
-                      )}
-                    </Group>
+      <RecordPanel
+        title="Apps e pacotes"
+        count={rows.length}
+        page={selectedPage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        search={search}
+        filter={filter}
+      >
+        {rows
+          .slice((selectedPage - 1) * pageSize, selectedPage * pageSize)
+          .map((row) => {
+            const [status, color] = statuses[row.state];
+            const label = row.label ?? processName(row.id);
+            return (
+              <div className="record-row package-row" key={row.id}>
+                <ArchiveIcon size={22} className="row-icon" aria-hidden />
+                <div className="record-copy">
+                  <Text fw={650}>{label}</Text>
+                  {label !== row.id && (
+                    <Text size="xs" className="muted">
+                      {row.id}
+                    </Text>
+                  )}
+                  {row.description && (
+                    <Text size="sm" mt={4}>
+                      {row.description}
+                    </Text>
                   )}
                 </div>
-              );
-            })}
-        </div>
+                <Status color={color}>{status}</Status>
+                {(!row.system || row.inCatalog) && (
+                  <Group gap="xs" className="row-actions">
+                    {row.state === "active" && (
+                      <Button
+                        variant="default"
+                        size="xs"
+                        onClick={() => change(row, "disable")}
+                      >
+                        Desativar
+                      </Button>
+                    )}
+                    {row.state !== "removed" && (
+                      <Button
+                        variant="default"
+                        size="xs"
+                        c="red"
+                        onClick={() =>
+                          change(row, row.system ? "remove" : "uninstall")
+                        }
+                      >
+                        {row.system ? "Remover" : "Desinstalar"}
+                      </Button>
+                    )}
+                    {restoreIds.has(`package:${row.id}`) && (
+                      <Button
+                        variant="default"
+                        size="xs"
+                        onClick={() => change(row, "restore")}
+                      >
+                        Restaurar
+                      </Button>
+                    )}
+                  </Group>
+                )}
+              </div>
+            );
+          })}
         {!rows.length && (
-          <Text className="muted" size="sm" mt="md">
+          <Text className="muted" size="sm" m="md">
             {data
               ? "Nenhum pacote encontrado."
               : error
@@ -235,15 +246,7 @@ export function Debloat({
                 : "Consultando pacotes pelo ADB…"}
           </Text>
         )}
-        {totalPages > 1 && (
-          <Pagination
-            total={totalPages}
-            value={selectedPage}
-            onChange={setPage}
-            mt="lg"
-          />
-        )}
-      </Paper>
+      </RecordPanel>
       {confirmation && (
         <Confirm
           confirmation={confirmation}

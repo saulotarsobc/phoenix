@@ -1,13 +1,11 @@
 import {
   Button,
+  CloseButton,
   Group,
-  Pagination,
-  Paper,
   Select,
   Stack,
   Text,
   TextInput,
-  Title,
 } from "@mantine/core";
 import { Cpu, MagnifyingGlass, StopCircle } from "@phosphor-icons/react";
 import { useCallback, useDeferredValue, useState } from "react";
@@ -15,6 +13,7 @@ import { useResource } from "../hooks/useResource";
 import type { AndroidBridge, Snapshot } from "../../shared/android";
 import { Confirm, Note, type Confirmation } from "../components/Common";
 import { percent, processName } from "../format";
+import { RecordPanel } from "../components/RecordPanel";
 
 const pageSize = 40;
 
@@ -53,7 +52,7 @@ export function Processes({
   const selectedPage = Math.min(page, totalPages);
 
   return (
-    <Stack gap="lg">
+    <Stack gap="sm" className="records-page">
       <Group className="page-toolbar">
         <TextInput
           className="search-field"
@@ -61,6 +60,18 @@ export function Processes({
           placeholder="Buscar por nome, pacote ou PID"
           leftSection={<MagnifyingGlass size={18} />}
           value={query}
+          rightSection={
+            query && (
+              <CloseButton
+                aria-label="Limpar busca"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setPage(1);
+                }}
+              />
+            )
+          }
           onChange={(event) => {
             setQuery(event.currentTarget.value);
             setPage(1);
@@ -90,60 +101,60 @@ export function Processes({
           {message}
         </Text>
       )}
-      <Paper className="panel" p="lg">
-        <Group justify="space-between" gap="xs" mb="sm">
-          <Title order={3}>Processos em execução</Title>
-          <Text size="sm" className="muted">
-            {rows.length} encontrados
-          </Text>
-        </Group>
-        <div className="record-list">
-          {rows
-            .slice((selectedPage - 1) * pageSize, selectedPage * pageSize)
-            .map((row) => {
-              const label = processName(row.name, row.packageId, labels);
-              const packageId = row.packageId;
-              return (
-                <div className="record-row process-row" key={row.pid}>
-                  <Cpu size={21} className="row-icon" aria-hidden />
-                  <div className="record-copy">
-                    <Text fw={650}>{label}</Text>
-                    <Text size="xs" className="muted">
-                      {row.pid} · {row.name} · RAM {row.memory}
-                    </Text>
-                  </div>
-                  <Text className="process-cpu" size="sm" fw={600}>
-                    {percent(row.cpu, 1)}
+      <RecordPanel
+        title="Processos em execução"
+        count={rows.length}
+        page={selectedPage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        search={search}
+        filter={filter}
+      >
+        {rows
+          .slice((selectedPage - 1) * pageSize, selectedPage * pageSize)
+          .map((row) => {
+            const label = processName(row.name, row.packageId, labels);
+            const packageId = row.packageId;
+            return (
+              <div className="record-row process-row" key={row.pid}>
+                <Cpu size={21} className="row-icon" aria-hidden />
+                <div className="record-copy">
+                  <Text fw={650}>{label}</Text>
+                  <Text size="xs" className="muted">
+                    PID {row.pid} · {row.name} · RAM {row.memory}
                   </Text>
-                  {row.canStop && packageId && (
-                    <Button
-                      size="xs"
-                      variant="default"
-                      color="red"
-                      leftSection={<StopCircle size={16} />}
-                      onClick={() =>
-                        setConfirmation({
-                          title: `Encerrar ${label}`,
-                          description: `O Android encerrará o app ${packageId} e seus processos em segundo plano.`,
-                          action: "Encerrar app",
-                          color: "red",
-                          run: async () => {
-                            await adb.stop(serial, row.pid, packageId);
-                            setMessage(`${label} foi encerrado.`);
-                            refresh();
-                          },
-                        })
-                      }
-                    >
-                      Encerrar app
-                    </Button>
-                  )}
                 </div>
-              );
-            })}
-        </div>
+                <Text className="process-cpu" size="sm" fw={600}>
+                  CPU {percent(row.cpu, 1)}
+                </Text>
+                {row.canStop && packageId && (
+                  <Button
+                    size="xs"
+                    variant="default"
+                    color="red"
+                    leftSection={<StopCircle size={16} />}
+                    onClick={() =>
+                      setConfirmation({
+                        title: `Encerrar ${label}`,
+                        description: `O Android encerrará o app ${packageId} e seus processos em segundo plano.`,
+                        action: "Encerrar app",
+                        color: "red",
+                        run: async () => {
+                          await adb.stop(serial, row.pid, packageId);
+                          setMessage(`${label} foi encerrado.`);
+                          refresh();
+                        },
+                      })
+                    }
+                  >
+                    Encerrar app
+                  </Button>
+                )}
+              </div>
+            );
+          })}
         {!rows.length && (
-          <Text className="muted" size="sm" mt="md">
+          <Text className="muted" size="sm" m="md">
             {!snapshot
               ? "Aguardando a primeira coleta."
               : snapshot.processes === null
@@ -151,15 +162,7 @@ export function Processes({
                 : "Nenhum processo encontrado."}
           </Text>
         )}
-        {totalPages > 1 && (
-          <Pagination
-            total={totalPages}
-            value={selectedPage}
-            onChange={setPage}
-            mt="lg"
-          />
-        )}
-      </Paper>
+      </RecordPanel>
       {confirmation && (
         <Confirm
           confirmation={confirmation}
