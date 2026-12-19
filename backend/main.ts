@@ -1,104 +1,102 @@
-import { app, BrowserWindow, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  type IpcMainInvokeEvent,
+} from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { displayName } from "../package.json";
-import { registerIpcHandlers } from "./utils/ipc";
-import { createAppMenu } from "./utils/menu";
-import { registerUpdateHandlers, setupAutoUpdater } from "./utils/updater";
+import type { AndroidBridge } from "../shared/android";
+import { Adb } from "./android/adb";
+import { Operations } from "./android/operations";
+import { Store } from "./android/store";
 
-// === Path Configuration ===
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-process.env.APP_ROOT = path.join(__dirname, "..");
-
-export const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
-
-export const MAIN_DIST = path.join(
-  process.env.APP_ROOT,
-  "..",
-  "dist",
-  "backend",
-);
-
-export const RENDERER_DIST = path.join(
-  process.env.APP_ROOT,
-  "..",
-  "dist",
-  "frontend",
-);
-
-// Public folder path (dev vs production)
-process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL
-  ? path.join(process.env.APP_ROOT!, "..", "public")
-  : RENDERER_DIST;
-
-// === Application State ===
-let mainWindow: BrowserWindow | null = null;
+const directory = path.dirname(fileURLToPath(import.meta.url));
+const renderer = path.resolve(directory, "../frontend/index.html");
+const devServer = process.env.VITE_DEV_SERVER_URL;
 
 function createWindow() {
-  mainWindow = new BrowserWindow({
-    title: `${displayName} - v${app.getVersion()}`,
-    icon: path.join(process.env.VITE_PUBLIC, "icon.ico"),
-    width: 1200,
-    height: 800,
-    minHeight: 600,
-    minWidth: 800,
+  const window = new BrowserWindow({
+    title: "Phoenix",
+    icon: path.join(app.getAppPath(), "build", "icon.ico"),
+    width: 1460,
+    height: 950,
+    minWidth: 680,
+    minHeight: 560,
+    backgroundColor: "#101113",
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#151618", symbolColor: "#e8e8ea", height: 38 },
     webPreferences: {
-      preload: path.join(__dirname, "preload.mjs"),
+      preload: path.join(directory, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const { protocol } = new URL(url);
-
-    if (protocol === "https:" || protocol === "http:") {
-      void shell.openExternal(url).catch((error: unknown) => {
-        console.error("Failed to open external link:", error);
-      });
-    }
-
-    return {
-      action: "deny",
-    };
-  });
-
-  if (VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(VITE_DEV_SERVER_URL);
-  } else {
-    mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
-  }
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  if (devServer) void window.loadURL(devServer);
+  else void window.loadFile(renderer);
+  return window;
 }
 
-app.on("ready", () => {
-  registerIpcHandlers();
-  registerUpdateHandlers();
-  createWindow();
-  createAppMenu();
-  // After the window: update events are sent to open windows, and the check
-  // starts as soon as the first one exists.
-  setupAutoUpdater();
-});
+function registerHandlers(window: BrowserWindow) {
+  const resources = app.isPackaged
+    ? process.resourcesPath
+    : path.join(app.getAppPath(), "resources");
+  const adb = new Adb(path.join(resources, "adb", "win", "adb.exe"));
+  const store = new Store(path.join(app.getPath("userData"), "android.json"));
+  const operations = new Operations(adb, store);
+  const bridge: AndroidBridge = {
+    devices: () => adb.devices(),
+    version: () => adb.version(),
+    snapshot: (serial) => adb.snapshot(serial),
+    diagnostic: (serial) => adb.diagnostic(serial),
+    stop: (...args) => operations.stop(...args),
+    packages: (serial) => operations.packages(serial),
+    debloat: (...args) => operations.debloat(...args),
+    animations: (serial) => operations.animations(serial),
+    setAnimations: (...args) => operations.setAnimations(...args),
+    restoreEntries: (serial) => operations.restoreEntries(serial),
+    restore: (...args) => operations.restore(...args),
+    history: (serial) => operations.history(serial),
+    capture: (serial) => operations.capture(serial),
+  };
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
-
-app.on("second-instance", () => {
-  // Focus main window if user tries to run a second instance
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) {
-      mainWindow.restore();
-    }
-    mainWindow.focus();
+  function handle<K extends keyof AndroidBridge>(key: K) {
+    const action = bridge[key] as (
+      ...args: Parameters<AndroidBridge[K]>
+    ) => ReturnType<AndroidBridge[K]>;
+    ipcMain.handle(
+      `android:${key}`,
+      (event: IpcMainInvokeEvent, ...args: Parameters<AndroidBridge[K]>) => {
+        if (
+          event.sender !== window.webContents ||
+          event.senderFrame !== window.webContents.mainFrame
+        ) {
+          throw new Error("Origem IPC inválida.");
+        }
+        return action(...args);
+      },
+    );
   }
-});
 
-app.on("activate", () => {
-  const allWindows = BrowserWindow.getAllWindows();
-  if (allWindows.length) {
-    allWindows[0].focus();
-  } else {
-    createWindow();
-  }
-});
+  for (const key of Object.keys(bridge) as (keyof AndroidBridge)[]) handle(key);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  void app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    const window = createWindow();
+    registerHandlers(window);
+    app.on("second-instance", () => {
+      if (window.isMinimized()) window.restore();
+      window.focus();
+    });
+  });
+  app.on("window-all-closed", () => app.quit());
+}

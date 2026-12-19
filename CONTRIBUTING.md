@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve this Electron boilerplate. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) in all project discussions.
+Thanks for helping improve Phoenix. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) in all project discussions.
 
 ## Before you start
 
